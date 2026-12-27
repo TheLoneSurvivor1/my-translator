@@ -2,9 +2,8 @@
 const $=i=>document.getElementById(i);
 const L={ko:['Korean','한국어','ko-KR'],tl:['Tagalog','Tagalog','fil-PH'],en:['English','English','en-US'],ml:['Malayalam','മലയാളം','ml-IN'],hi:['Hindi','हिन्दी','hi-IN']};
 const MODELS={
-  'claude-opus-5-6':['Best','Best quality and the highest price per translation.'],
-  'claude-sonnet-5-6':['Balanced','About half the price of Best.'],
-  'claude-haiku-5-5':['Economy','The cheapest by far, about 1/40 of the price of Best. Check the quality in your languages first.']};
+  'gemini-helium':['Best','Better translations. When its free limit runs out, the app uses Fast instead.','low'],
+  'gemini-3.5-flash-lite':['Fast','Quicker and simpler, with its own free limit.','minimal']};
 // [English, Malayalam, Korean, Korean pronunciation, Tagalog, Hindi]
 const PH=[
 ['Please send me the invoice.','ദയവായി ഇൻവോയ്സ് എനിക്ക് അയച്ചുതരൂ.','인보이스를 보내 주세요.','Inboiseureul bonae juseyo.','Pakipadala po sa akin ang invoice.','कृपया मुझे इनवॉइस भेज दीजिए।'],
@@ -18,9 +17,9 @@ const PH=[
 const load=k=>{try{return JSON.parse(localStorage.getItem('tr.'+k))}catch{return null}};
 const keep=(k,v)=>{try{localStorage.setItem('tr.'+k,JSON.stringify(v));return true}catch{return false}};
 const el=(t,p={},...c)=>{const e=document.createElement(t);for(const k in p)k.startsWith('aria-')?e.setAttribute(k,p[k]):e[k]=p[k];e.append(...c);return e};
-const cfg=Object.assign({mine:['en','ml','hi'],theirs:['ko','tl'],tone:'polite',live:true,to:'',model:'claude-opus-5-6'},load('cfg')||{});
-if(!MODELS[cfg.model])cfg.model='claude-opus-5-6';
-let client=null,rows=load('history')||[],only=false,photo=null,ctl=null,cur=null,speaking=null,mic=null;
+const cfg=Object.assign({mine:['en','ml','hi'],theirs:['ko','tl'],tone:'polite',live:true,to:'',model:'gemini-helium'},load('cfg')||{});
+if(!MODELS[cfg.model])cfg.model='gemini-helium';
+let key=null,rows=load('history')||[],only=false,photo=null,ctl=null,cur=null,speaking=null,mic=null;
 
 const note=m=>{$('note').textContent=m||'';$('note').hidden=!m};
 $('to').append(el('option',{value:'',textContent:'Several languages'}),...Object.keys(L).map(k=>el('option',{value:k,textContent:'Only '+L[k][0]})));
@@ -38,7 +37,7 @@ function settings(){
 }
 
 /* ---- key ---- */
-function connect(){const k=load('key');client=k?new Anthropic({apiKey:k,dangerouslyAllowBrowser:true,timeout:60000,maxRetries:1}):null;$('dropkey').hidden=!k;$('keystate').textContent=k?'A key is saved on this phone, ending in '+k.slice(-4)+'.':'No key saved yet.'}
+function connect(){key=load('gkey');$('dropkey').hidden=!key;$('keystate').textContent=key?'A key is saved on this phone, ending in '+key.slice(-4)+'.':'No key saved yet.'}
 function openPrefs(m){stopMic();$('key').value='';$('keymsg').textContent=m||'';if(!$('prefs').open)$('prefs').showModal()}
 $('setup').onclick=()=>openPrefs();
 $('closeprefs').onclick=()=>$('prefs').close();
@@ -47,12 +46,12 @@ $('savekey').onclick=async()=>{
   const k=$('key').value.trim(),b=$('savekey');if(!k){$('prefs').close();return}
   b.disabled=true;$('keymsg').textContent='Checking the key';
   try{
-    await new Anthropic({apiKey:k,dangerouslyAllowBrowser:true,timeout:20000,maxRetries:1}).models.retrieve(cfg.model);
-    if(!keep('key',k)){$('keymsg').textContent='This browser is blocking storage, so the key could not be saved. Turn off private browsing.';return}
+    await gemini(k,cfg.model);
+    if(!keep('gkey',k)){$('keymsg').textContent='This browser is blocking storage, so the key could not be saved. Turn off private browsing.';return}
     connect();blocked=false;note('Ready. Type, talk or add a photo.');$('prefs').close();
   }catch(e){$('keymsg').textContent=why(e)}finally{b.disabled=false}
 };
-$('dropkey').onclick=()=>{halt();try{localStorage.removeItem('tr.key')}catch{}connect();$('keymsg').textContent='Key removed from this phone.'};
+$('dropkey').onclick=()=>{halt();try{localStorage.removeItem('tr.gkey')}catch{}connect();$('keymsg').textContent='Key removed from this phone.'};
 
 /* ---- results ---- */
 function show(r,live){
@@ -103,31 +102,52 @@ function parse(s){
   const src=g('src');
   return{src,orig:g('orig'),out:Object.keys(L).map(l=>({l,t:g(l),r:l==='ko'?g('ko_r'):''})).filter(o=>o.t&&o.l!==src)};
 }
+/* one call to Google Gemini: with a body it streams the text to seen, without one it only checks the key */
+const HOST='https://generativelanguage.googleapis.com/v1beta/models/';
+async function gemini(k,model,body,signal,seen){
+  const c=new AbortController(),stop=()=>c.abort();let t=setTimeout(stop,45000);
+  if(signal?.aborted)stop();signal?.addEventListener('abort',stop);
+  try{
+    const r=await fetch(HOST+model+(body?':streamGenerateContent?alt=sse':''),{method:body?'POST':'GET',signal:c.signal,headers:{'x-goog-api-key':k,...(body&&{'content-type':'application/json'})},body:body&&JSON.stringify(body)});
+    if(!r.ok){const e=(await r.json().catch(()=>null))?.error;throw Object.assign(new Error(e?.message||'HTTP '+r.status),{status:r.status,reason:e?.details?.find(d=>d.reason)?.reason||e?.status||''})}
+    if(!body)return;
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf='',all='',end='';
+    const line=l=>{if(!l.startsWith('data:'))return;const d=JSON.parse(l.slice(5)),a=d.candidates?.[0];
+      if(d.error)throw Object.assign(new Error(d.error.message),{status:d.error.code,reason:d.error.status});
+      if(d.promptFeedback?.blockReason)end='SAFETY';if(a?.finishReason)end=a.finishReason;
+      const x=(a?.content?.parts||[]).filter(p=>p.text&&!p.thought).map(p=>p.text).join('');if(x){all+=x;seen(all)}};
+    for(;;){const{done,value}=await rd.read();clearTimeout(t);t=setTimeout(stop,45000);buf+=done?dec.decode()+'\n':dec.decode(value,{stream:true});const ls=buf.split(/\r?\n/);buf=ls.pop();ls.forEach(line);if(done)break}
+    if(!end)throw new Error('cut off');
+    if(end!=='STOP'&&end!=='MAX_TOKENS')throw Object.assign(new Error(end),{declined:true});
+    return{text:all,cut:end==='MAX_TOKENS'};
+  }finally{clearTimeout(t);signal?.removeEventListener('abort',stop)}
+}
+const rest={}; // a model that hit its free limit is skipped until this time
 async function core(text,forced,pic,signal,seen){
-  const content=[{type:'text',text:prompt(text,forced,!!pic)}];
-  if(pic)content.unshift({type:'image',source:{type:'base64',media_type:'image/jpeg',data:pic}});
-  const req={model:cfg.model,max_tokens:16000,output_config:{effort:'low'},messages:[{role:'user',content}]};
-  // If a safety check wrongly declines, another Claude model answers. Haiku does not offer this.
-  if(!cfg.model.includes('haiku')){req.betas=['server-side-fallback-2026-07-01'];req.fallbacks='default'}
-  const s=client.beta.messages.stream(req,{signal});
-  let all='';s.on('text',t=>{all+=t;if(signal.aborted)return;const p=parse(all);if(p.out.length)seen(p.out)});
-  const m=await s.finalMessage();
-  if(m.stop_reason==='refusal')throw Object.assign(new Error('declined'),{declined:true});
-  const p=parse(m.content.filter(b=>b.type==='text').map(b=>b.text).join(''));
-  return{s:pic?p.orig:text,src:L[p.src]?p.src:forced||'',out:p.out,photo:!!pic,cut:m.stop_reason==='max_tokens'};
+  const parts=[{text:prompt(text,forced,!!pic)}];
+  if(pic)parts.unshift({inlineData:{mimeType:'image/jpeg',data:pic}});
+  const order=[cfg.model,...Object.keys(MODELS).filter(m=>m!==cfg.model)],free=order.filter(m=>!(rest[m]>Date.now())),list=free.length?free:order;
+  for(const[i,m]of list.entries())try{
+    const a=await gemini(key,m,{contents:[{role:'user',parts}],generationConfig:{maxOutputTokens:16000,thinkingConfig:{thinkingLevel:MODELS[m][2]}}},signal,all=>{if(signal.aborted)return;const p=parse(all);if(p.out.length)seen(p.out)});
+    const p=parse(a.text);
+    return{s:pic?p.orig:text,src:L[p.src]?p.src:forced||'',out:p.out,photo:!!pic,cut:a.cut};
+  }catch(e){
+    if(e.status===429)rest[m]=Date.now()+60000;
+    if(signal.aborted||i===list.length-1||![404,429,500,503].includes(e.status))throw e;
+  }
 }
 const none=(r,pic)=>cfg.to&&r.src===cfg.to?'This is already in '+L[r.src][0]+'. Pick another language in Translate to.':pic?'No readable text found in that photo. Try a closer, sharper one.':'No translation came back. Check which languages are switched on below, then press Translate.';
 function why(e){
-  if(e?.declined)return 'Claude declined to translate that text.';
-  if(e instanceof Anthropic.AuthenticationError)return 'Claude did not accept that API key. Check it in Settings.';
-  if(e instanceof Anthropic.PermissionDeniedError)return 'This API key is not allowed to use Claude here. Check it at platform.claude.com.';
-  if(e instanceof Anthropic.NotFoundError)return 'This key cannot use that translation quality. Pick another in Settings.';
-  if(e instanceof Anthropic.RateLimitError)return 'Too many translations at once, or your limit is reached. Wait a moment and try again.';
-  if(e instanceof Anthropic.APIConnectionError)return navigator.onLine===false?'You are offline. Quick phrases and history still work.':'Could not reach Claude. Check your connection and try again.';
-  if(e instanceof Anthropic.APIError)return e.type==='billing_error'||/credit balance/i.test(e.message)?'Your Claude API credit has run out. Add credit at platform.claude.com.':'Claude had a problem ('+(e.status||'connection')+'). Try again.';
-  return 'That did not go through. Try again.';
+  if(e?.declined)return 'Google declined to translate that text.';
+  if(/^API_KEY|API key/i.test(e?.reason+' '+e?.message)||e?.status===401)return 'Google did not accept that key. Check it in Settings.';
+  if(e?.status===403)return 'This key is not allowed to use Gemini. Create a new one at aistudio.google.com/apikey.';
+  if(/location/i.test(e?.message)&&e?.status===400)return 'Google does not offer the free service from your current location. A VPN can also cause this.';
+  if(e?.status===404)return 'Google no longer offers that translation quality. Pick the other one in Settings.';
+  if(e?.status===429)return 'The free limit is used up for now. Wait a minute and try again. If it still fails, the daily limit is reached and resets the next day.';
+  if(e?.status)return 'Google had a problem ('+e.status+'). Try again.';
+  return navigator.onLine===false?'You are offline. Quick phrases and history still work.':'Could not reach Google. Check your connection and try again.';
 }
-const ready=auto=>{if(client)return true;if(!auto)openPrefs('Add your Claude API key to start translating.');return false};
+const ready=auto=>{if(key)return true;if(!auto)openPrefs('Add your free Google key to start translating.');return false};
 let typeT=0,saveT=0,lastText='',blocked=false;
 const later=(r,ms)=>{clearTimeout(saveT);saveT=setTimeout(()=>save(r),ms)};
 async function go(auto){
@@ -158,7 +178,7 @@ async function go(auto){
 let wait=[],busy=false,turn=null;
 function heard(t,l){t=t.trim();if(!t)return;const q=wait.at(-1);q&&q.l===l?q.t+=' '+t:wait.push({t,l});pump()}
 async function pump(){
-  if(busy||!wait.length||!client)return;busy=true;
+  if(busy||!wait.length||!key)return;busy=true;
   const q=wait.shift(),me=ctl=new AbortController();$('state').textContent='Translating';
   try{
     const r=await core(q.t,q.l,null,me.signal,out=>{if(ctl===me)show({out},true)});
@@ -172,12 +192,12 @@ function logTurn(r){$('talk').hidden=false;$('log').prepend(el('div',{},el('p',{
 $('endtalk').onclick=()=>{turn=null;$('log').replaceChildren();$('talk').hidden=true};
 $('live').onclick=()=>{stopMic();cfg.live=!cfg.live;keep('cfg',cfg);settings();if(cfg.live)typed()};
 function typed(){
-  clearTimeout(typeT);clearTimeout(saveT);if(!cfg.live||blocked||!client)return;
+  clearTimeout(typeT);clearTimeout(saveT);if(!cfg.live||blocked||!key)return;
   const t=$('text').value.trim();if(t.length<2||t===lastText)return;
   typeT=setTimeout(()=>go(true),800);
 }
 $('go').onclick=()=>go();
-const again=()=>{if(client&&($('text').value.trim()||photo)){ctl?.abort();ctl=null;go()}};
+const again=()=>{if(key&&($('text').value.trim()||photo)){ctl?.abort();ctl=null;go()}};
 $('src').onchange=again;
 $('to').onchange=()=>{cfg.to=$('to').value;keep('cfg',cfg);settings();if(mic)return;if(cur?.ph)return show(phrase(cur.ph));again()};
 $('text').oninput=()=>{if(mic)stopMic();keep('draft',$('text').value);typed()};
@@ -262,10 +282,11 @@ $('wipe').onclick=()=>{const b=$('wipe');if(!sure){b.textContent='Delete all uns
   clearTimeout(sure);sure=0;b.textContent='Clear history';rows=rows.filter(r=>r.star);store()};
 
 /* ---- start ---- */
+try{localStorage.removeItem('tr.key')}catch{} // key for the earlier paid service
 settings();mics();list();connect();
 {const d=load('draft');$('text').value=d||PH[0][0];if(!d)lastText=PH[0][0]}
 show(phrase(PH[0]));
-if(!client)note('Add your Claude API key in Settings to translate. Quick phrases work without it.');
+if(!key)note('Add your free Google key in Settings to translate. Quick phrases work without it.');
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 let ask=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;$('inst').hidden=false});

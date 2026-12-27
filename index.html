@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.anthropic.com https://fonts.googleapis.com https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://fonts.googleapis.com https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
 <title>My translator</title>
 <meta name="description" content="Live translator for Korean, Tagalog, English, Malayalam and Hindi.">
 <meta name="theme-color" content="#ffc62b" media="(prefers-color-scheme: light)">
@@ -44,15 +44,14 @@
 
 <dialog id="prefs" aria-labelledby="prefst"><div class="form">
 <h2 id="prefst">Settings</h2>
-<div><label for="key">Claude API key</label>
-<input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
+<div><label for="key">Google Gemini API key</label>
+<input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key">
 <p id="keystate"></p>
-<p>Create a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>. It is billed separately from a Claude subscription, so set a monthly spend limit there. The key stays on this phone and is sent only to Claude.</p></div>
+<p>Create a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and leave billing off. The key stays on this phone and is sent only to Google.</p><p>On the free service, Google may use what you translate to improve its products. Keep confidential documents and ID details out of it.</p></div>
 <div><p class="lab">Translation quality</p><div class="row" id="model"></div><p id="modelabout"></p></div>
 <div class="row"><button id="savekey" class="main">Save</button><button id="closeprefs">Close</button><button id="dropkey" hidden>Remove key</button></div>
 <p id="keymsg" role="status"></p>
 </div></dialog>
 
-<script src="claude.js"></script>
 <script src="app.js"></script>
 </body></html>

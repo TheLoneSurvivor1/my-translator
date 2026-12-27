@@ -1,5 +1,5 @@
-// Newest files when online, last copy when offline. Calls to Claude are never cached.
-const NAME='my-translator-1',FILES=['./','style.css','app.js','claude.js','manifest.webmanifest','icons/192.png'];
+// Newest files when online, last copy when offline. Calls to Gemini are never cached.
+const NAME='my-translator-2',FILES=['./','style.css','app.js','manifest.webmanifest','icons/192.png'];
 addEventListener('install',e=>{skipWaiting();e.waitUntil(caches.open(NAME).then(c=>c.addAll(FILES)))});
 // Other apps on this site share the cache store, so only this app's old copies are removed.
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('my-translator-')&&n!==NAME).map(n=>caches.delete(n)))).then(()=>clients.claim())));
