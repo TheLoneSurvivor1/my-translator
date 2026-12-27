@@ -2,8 +2,8 @@
 const $=i=>document.getElementById(i);
 const L={ko:['Korean','한국어','ko-KR'],tl:['Tagalog','Tagalog','fil-PH'],en:['English','English','en-US'],ml:['Malayalam','മലയാളം','ml-IN'],hi:['Hindi','हिन्दी','hi-IN']};
 const MODELS={
-  'gemini-helium':['Best','Better translations. When its free limit runs out, the app uses Fast instead.','low'],
-  'gemini-3.5-flash-lite':['Fast','Quicker and simpler, with its own free limit.','minimal']};
+  'gemini-3.5-flash-lite':['Fast','Quickest. When its free limit runs out, the app uses Best instead.','minimal'],
+  'gemini-helium':['Best','Better for difficult text, but slower. When its free limit runs out, the app uses Fast instead.','minimal']};
 // [English, Malayalam, Korean, Korean pronunciation, Tagalog, Hindi]
 const PH=[
 ['Please send me the invoice.','ദയവായി ഇൻവോയ്സ് എനിക്ക് അയച്ചുതരൂ.','인보이스를 보내 주세요.','Inboiseureul bonae juseyo.','Pakipadala po sa akin ang invoice.','कृपया मुझे इनवॉइस भेज दीजिए।'],
@@ -17,8 +17,8 @@ const PH=[
 const load=k=>{try{return JSON.parse(localStorage.getItem('tr.'+k))}catch{return null}};
 const keep=(k,v)=>{try{localStorage.setItem('tr.'+k,JSON.stringify(v));return true}catch{return false}};
 const el=(t,p={},...c)=>{const e=document.createElement(t);for(const k in p)k.startsWith('aria-')?e.setAttribute(k,p[k]):e[k]=p[k];e.append(...c);return e};
-const cfg=Object.assign({mine:['en','ml','hi'],theirs:['ko','tl'],tone:'polite',live:true,to:'',model:'gemini-helium'},load('cfg')||{});
-if(!MODELS[cfg.model])cfg.model='gemini-helium';
+const cfg=Object.assign({mine:['en','ml','hi'],theirs:['ko','tl'],tone:'polite',live:true,to:'',model:'gemini-3.5-flash-lite'},load('cfg')||{});
+if(!MODELS[cfg.model]||!cfg.fast)cfg.model='gemini-3.5-flash-lite';cfg.fast=true; // phones set up before Fast was the default move to it once
 let key=null,rows=load('history')||[],only=false,photo=null,ctl=null,cur=null,speaking=null,mic=null;
 
 const note=m=>{$('note').textContent=m||'';$('note').hidden=!m};
@@ -54,9 +54,11 @@ $('savekey').onclick=async()=>{
 $('dropkey').onclick=()=>{halt();try{localStorage.removeItem('tr.gkey')}catch{}connect();$('keymsg').textContent='Key removed from this phone.'};
 
 /* ---- results ---- */
+// with one language chosen, only that one is ever shown
+const pick=out=>{const one=out.filter(o=>o.l===cfg.to);return one.length?one:out};
 function show(r,live){
   cur=r;
-  $('out').replaceChildren(...r.out.map(o=>{
+  $('out').replaceChildren(...pick(r.out).map(o=>{
     const box=el('section',{},el('h2',{textContent:L[o.l][0]}),el('p',{className:'t'+(o.t.length>180?' long':''),lang:o.l,textContent:o.t}));
     if(o.r)box.append(el('p',{className:'r',textContent:o.r}));
     if(!live)box.append(el('div',{className:'row'},
@@ -124,13 +126,14 @@ async function gemini(k,model,body,signal,seen){
 }
 const rest={}; // a model that hit its free limit is skipped until this time
 async function core(text,forced,pic,signal,seen){
+  const to=cfg.to,only=out=>to?out.filter(o=>o.l===to):out;
   const parts=[{text:prompt(text,forced,!!pic)}];
   if(pic)parts.unshift({inlineData:{mimeType:'image/jpeg',data:pic}});
   const order=[cfg.model,...Object.keys(MODELS).filter(m=>m!==cfg.model)],free=order.filter(m=>!(rest[m]>Date.now())),list=free.length?free:order;
   for(const[i,m]of list.entries())try{
-    const a=await gemini(key,m,{contents:[{role:'user',parts}],generationConfig:{maxOutputTokens:16000,thinkingConfig:{thinkingLevel:MODELS[m][2]}}},signal,all=>{if(signal.aborted)return;const p=parse(all);if(p.out.length)seen(p.out)});
+    const a=await gemini(key,m,{contents:[{role:'user',parts}],generationConfig:{maxOutputTokens:16000,thinkingConfig:{thinkingLevel:MODELS[m][2]}}},signal,all=>{if(signal.aborted)return;const o=only(parse(all).out);if(o.length)seen(o)});
     const p=parse(a.text);
-    return{s:pic?p.orig:text,src:L[p.src]?p.src:forced||'',out:p.out,photo:!!pic,cut:a.cut};
+    return{s:pic?p.orig:text,src:L[p.src]?p.src:forced||'',out:only(p.out),photo:!!pic,cut:a.cut};
   }catch(e){
     if(e.status===429)rest[m]=Date.now()+60000;
     if(signal.aborted||i===list.length-1||![404,429,500,503].includes(e.status))throw e;
@@ -196,12 +199,13 @@ $('live').onclick=()=>{stopMic();cfg.live=!cfg.live;keep('cfg',cfg);settings();i
 function typed(){
   clearTimeout(typeT);clearTimeout(saveT);if(!cfg.live||blocked||!key)return;
   const t=$('text').value.trim();if(t.length<2||t===lastText)return;
-  typeT=setTimeout(()=>go(true),800);
+  typeT=setTimeout(()=>go(true),600);
 }
 $('go').onclick=()=>go();
 const again=()=>{if(key&&($('text').value.trim()||photo)){ctl?.abort();ctl=null;go()}};
 $('src').onchange=again;
-$('to').onchange=()=>{cfg.to=$('to').value;keep('cfg',cfg);settings();if(mic)return;if(cur?.ph)return show(phrase(cur.ph));again()};
+$('to').onchange=()=>{cfg.to=$('to').value;keep('cfg',cfg);settings();if(cur?.ph&&!ctl)return show(phrase(cur.ph));
+  if(cur&&!ctl&&(cfg.to?cur.out.some(o=>o.l===cfg.to):cur.out.length>1))return show(cur);if(!mic)again()};
 $('text').oninput=()=>{if(mic)stopMic();keep('draft',$('text').value);typed()};
 $('text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&(e.ctrlKey||e.metaKey||matchMedia('(pointer:fine)').matches)){e.preventDefault();ctl?.abort();ctl=null;go()}};
 const setText=t=>{$('text').value=t;keep('draft',t)};
