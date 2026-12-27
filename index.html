@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.anthropic.com https://fonts.googleapis.com https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+<title>My translator</title>
+<meta name="description" content="Live translator for Korean, Tagalog, English, Malayalam and Hindi.">
+<meta name="theme-color" content="#ffc62b" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#4b3800" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png"><link rel="apple-touch-icon" href="icons/180.png">
+<meta name="apple-mobile-web-app-title" content="Translator">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;700&family=Anek+Malayalam:wght@400;500;700&family=Anek+Devanagari:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+</head><body>
+<header><div class="in">
+<div class="row top"><h1>My translator</h1><div class="row"><button id="inst" hidden>Install app</button><button id="setup">Settings</button></div></div>
+<div class="row pick"><div><label for="src">From</label><select id="src"></select></div><div><label for="to">Translate to</label><select id="to"></select></div></div>
+<div class="row speak" id="speak"></div>
+<p id="note" role="status" hidden></p>
+<label class="sr" for="text">Text to translate</label>
+<textarea id="text" maxlength="6000" placeholder="Type or paste Korean, Tagalog, English, Malayalam or Hindi"></textarea>
+<div id="pic" hidden><img id="thumb" alt="Photo to translate"></div>
+<div class="row bar"><div class="row"><button id="photo">Add photo</button><button id="clear">Clear</button></div><div class="row"><button id="live" aria-pressed="true">Live on</button><button id="go" class="main">Translate</button></div></div>
+<input id="file" type="file" accept="image/*" hidden>
+</div></header>
+
+<main class="in">
+<div class="row meta"><span>Translation</span><span id="state">Example</span></div>
+<div id="out" aria-live="polite"></div>
+<p id="orig" hidden></p>
+<section id="talk" hidden><div class="row"><h2>Earlier in this conversation</h2><button id="endtalk">Clear</button></div><div id="log"></div></section>
+</main>
+
+<section class="in"><div class="set">
+<div class="auto"><p>Korean and Tagalog turn into</p><div class="row" id="mine"></div></div>
+<div class="auto"><p>English, Malayalam and Hindi turn into</p><div class="row" id="theirs"></div></div>
+<div><p>How it should sound</p><div class="row" id="tone"></div></div>
+</div></section>
+
+<section class="in ph"><h2 class="s">Quick phrases</h2><div class="row" id="phr"></div></section>
+<section class="in hist"><div class="row head"><h2 class="s">History</h2><div class="row"><button id="only" aria-pressed="false">Saved only</button><button id="wipe">Clear history</button></div></div><div id="list"></div></section>
+
+<dialog id="dlg" aria-label="Large text"><div class="big"><p id="bigt"></p><button id="shut" class="main">Close</button></div></dialog>
+
+<dialog id="prefs" aria-labelledby="prefst"><div class="form">
+<h2 id="prefst">Settings</h2>
+<div><label for="key">Claude API key</label>
+<input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
+<p id="keystate"></p>
+<p>Create a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>. It is billed separately from a Claude subscription, so set a monthly spend limit there. The key stays on this phone and is sent only to Claude.</p></div>
+<div><p class="lab">Translation quality</p><div class="row" id="model"></div><p id="modelabout"></p></div>
+<div class="row"><button id="savekey" class="main">Save</button><button id="closeprefs">Close</button><button id="dropkey" hidden>Remove key</button></div>
+<p id="keymsg" role="status"></p>
+</div></dialog>
+
+<script src="claude.js"></script>
+<script src="app.js"></script>
+</body></html>
