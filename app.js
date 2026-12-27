@@ -137,7 +137,9 @@ async function core(text,forced,pic,signal,seen){
   }
 }
 const none=(r,pic)=>cfg.to&&r.src===cfg.to?'This is already in '+L[r.src][0]+'. Pick another language in Translate to.':pic?'No readable text found in that photo. Try a closer, sharper one.':'No translation came back. Check which languages are switched on below, then press Translate.';
-function why(e){
+// the plain message, then Google's own words, so a screenshot shows the real cause
+function why(e){const m=reason(e),d=e?.declined?'':[e?.status,e?.message].filter(Boolean).join(' ').slice(0,220);return d?m+' [Details: '+d+']':m}
+function reason(e){
   if(e?.declined)return 'Google declined to translate that text.';
   if(/^API_KEY|API key/i.test(e?.reason+' '+e?.message)||e?.status===401)return 'Google did not accept that key. Check it in Settings.';
   if(e?.status===403)return 'This key is not allowed to use Gemini. Create a new one at aistudio.google.com/apikey.';
@@ -170,7 +172,7 @@ async function go(auto){
     auto?later(r,3500):save(r);
   }catch(e){
     if(ctl!==me)return;
-    ctl=null;$('state').textContent='';note(why(e));if(auto)blocked=true;if(cur)show(cur);
+    ctl=null;$('state').textContent='';note(why(e));if(auto&&[400,401,403].includes(e?.status))blocked=true;lastText='';if(cur)show(cur);
   }finally{if(!ctl)$('go').textContent='Translate'}
 }
 
